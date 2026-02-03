@@ -29,6 +29,9 @@ from opentelemetry.instrumentation._semconv import (
 from opentelemetry.instrumentation.google_genai import (
     GENERATE_CONTENT_EXTRA_ATTRIBUTES_CONTEXT_KEY,
 )
+from opentelemetry.instrumentation.google_genai.custom_semconv import (
+    GCP_GENAI_USAGE_THOUGHTS_TOKEN_COUNT,
+)
 from opentelemetry.semconv._incubating.attributes import (
     gen_ai_attributes,
 )
@@ -192,6 +195,27 @@ class NonStreamingTestCase(TestCase):
         span = self.otel.get_span_named("generate_content gemini-2.0-flash")
         self.assertEqual(span.attributes["gen_ai.usage.input_tokens"], 123)
         self.assertEqual(span.attributes["gen_ai.usage.output_tokens"], 456)
+
+    def test_generated_span_counts_thoughts_and_cached_tokens(self):
+        self.configure_valid_response(
+            input_tokens=123,
+            output_tokens=456,
+            thoughts_tokens=200,
+            cached_tokens=30,
+        )
+        self.generate_content(model="gemini-2.5-flash", contents="Some input")
+        self.otel.assert_has_span_named("generate_content gemini-2.5-flash")
+        span = self.otel.get_span_named("generate_content gemini-2.5-flash")
+        self.assertEqual(span.attributes["gen_ai.usage.input_tokens"], 123)
+        self.assertEqual(span.attributes["gen_ai.usage.output_tokens"], 456)
+        self.assertEqual(
+            span.attributes[GCP_GENAI_USAGE_THOUGHTS_TOKEN_COUNT],
+            200,
+        )
+        self.assertEqual(
+            span.attributes[gen_ai_attributes.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS],
+            30,
+        )
 
     @patch.dict(
         "os.environ",

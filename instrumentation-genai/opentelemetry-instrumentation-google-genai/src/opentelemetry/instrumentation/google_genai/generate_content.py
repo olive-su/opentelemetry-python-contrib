@@ -334,6 +334,8 @@ class _GenerateContentInstrumentationHelper:
         self._error_type = None
         self._input_tokens = 0
         self._output_tokens = 0
+        self._thoughts_tokens = 0
+        self._cached_tokens = 0
         self.sem_conv_opt_in_mode = _OpenTelemetrySemanticConventionStability._get_opentelemetry_stability_opt_in_mode(
             _OpenTelemetryStabilitySignalType.GEN_AI
         )
@@ -379,6 +381,10 @@ class _GenerateContentInstrumentationHelper:
                 self._finish_reasons_set
             ),
         }
+        if self._thoughts_tokens > 0:
+            final_attributes[GCP_GENAI_USAGE_THOUGHTS_TOKEN_COUNT] = self._thoughts_tokens        
+        if self._cached_tokens > 0:
+            final_attributes[gen_ai_attributes.GEN_AI_USAGE_CACHE_READ_INPUT_TOKENS] = self._cached_tokens
         if self._error_type:
             final_attributes[error_attributes.ERROR_TYPE] = self._error_type
         return final_attributes
@@ -429,10 +435,20 @@ class _GenerateContentInstrumentationHelper:
         output_tokens = _get_response_property(
             response, "usage_metadata.candidates_token_count"
         )
+        thoughts_tokens = _get_response_property(
+            response, "usage_metadata.thoughts_token_count"
+        )
+        cached_tokens = _get_response_property(
+            response, "usage_metadata.cached_content_token_count"
+        )
         if input_tokens and isinstance(input_tokens, int):
             self._input_tokens = input_tokens
         if output_tokens and isinstance(output_tokens, int):
             self._output_tokens = output_tokens
+        if thoughts_tokens and isinstance(thoughts_tokens, int):
+            self._thoughts_tokens += thoughts_tokens
+        if cached_tokens and isinstance(cached_tokens, int):
+            self._cached_tokens += cached_tokens
 
     def _maybe_update_error_type(self, response: GenerateContentResponse):
         if response.candidates:
@@ -696,6 +712,26 @@ class _GenerateContentInstrumentationHelper:
                 gen_ai_attributes.GEN_AI_OPERATION_NAME: _GENERATE_CONTENT_OP_NAME,
             },
         )
+        if self._thoughts_tokens > 0:
+            self._otel_wrapper.token_usage_metric.record(
+                self._thoughts_tokens,
+                attributes={
+                    gen_ai_attributes.GEN_AI_TOKEN_TYPE: "thoughts",
+                    gen_ai_attributes.GEN_AI_SYSTEM: self._genai_system,
+                    gen_ai_attributes.GEN_AI_REQUEST_MODEL: self._genai_request_model,
+                    gen_ai_attributes.GEN_AI_OPERATION_NAME: _GENERATE_CONTENT_OP_NAME,
+                },
+            )
+        if self._cached_tokens > 0:
+            self._otel_wrapper.token_usage_metric.record(
+                self._cached_tokens,
+                attributes={
+                    gen_ai_attributes.GEN_AI_TOKEN_TYPE: "cached",
+                    gen_ai_attributes.GEN_AI_SYSTEM: self._genai_system,
+                    gen_ai_attributes.GEN_AI_REQUEST_MODEL: self._genai_request_model,
+                    gen_ai_attributes.GEN_AI_OPERATION_NAME: _GENERATE_CONTENT_OP_NAME,
+                },
+            )
 
     def _record_duration_metric(self):
         attributes = {

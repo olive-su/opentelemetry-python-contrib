@@ -16,3 +16,4 @@
 # Semantic Convention still being defined in:
 # https://github.com/open-telemetry/semantic-conventions/pull/2125
 GCP_GENAI_OPERATION_CONFIG = "gcp.gen_ai.operation.config"
+GCP_GENAI_USAGE_THOUGHTS_TOKEN_COUNT = "gcp.gen_ai.usage.thoughts_token_count"

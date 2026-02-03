@@ -102,6 +102,43 @@ class StreamingTestCase(TestCase):
         self.assertEqual(span.attributes["gen_ai.usage.input_tokens"], 3)
         self.assertEqual(span.attributes["gen_ai.usage.output_tokens"], 5)
 
+    def test_includes_thoughts_and_cached_tokens_in_span_not_aggregated_from_responses(
+        self,
+    ):
+        # Tokens should not be aggregated in streaming. Cumulative counts are returned on each response.
+        self.configure_valid_response(thoughts_tokens=10, cached_content_tokens=1)
+        self.configure_valid_response(thoughts_tokens=20, cached_content_tokens=2)
+        self.configure_valid_response(thoughts_tokens=30, cached_content_tokens=3)
+
+        self.generate_content(model="gemini-2.5-flash", contents="Some input")
+
+        self.otel.assert_has_span_named("generate_content gemini-2.5-flash")
+        span = self.otel.get_span_named("generate_content gemini-2.5-flash")
+
+        self.assertEqual(
+            span.attributes["gen_ai.usage.thoughts_tokens"], 30
+        )
+        self.assertEqual(
+            span.attributes["gen_ai.usage.cached_tokens"], 3
+        )
+
+    def test_does_not_set_thoughts_or_cached_tokens_in_span_when_zero_or_missing(
+        self,
+    ):
+        self.configure_valid_response(thoughts_tokens=0, cached_content_tokens=None)
+
+        self.generate_content(model="gemini-2.0-flash", contents="Some input")
+
+        self.otel.assert_has_span_named("generate_content gemini-2.0-flash")
+        span = self.otel.get_span_named("generate_content gemini-2.0-flash")
+
+        self.assertNotIn(
+            "gen_ai.usage.thoughts_tokens", span.attributes
+        )
+        self.assertNotIn(
+            "gen_ai.usage.cached_tokens", span.attributes
+        )
+
     def test_new_semconv_log_has_extra_genai_attributes(self):
         patched_environ = patch.dict(
             "os.environ",
